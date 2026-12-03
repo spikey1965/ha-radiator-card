@@ -1,6 +1,6 @@
 # Radiator Card
 
-[![Validate](https://github.com/spikey1965/ha-radiator-card/actions/workflows/validate.yml/badge.svg)](https://github.com/spikey1965/ha-radiator-card/actions/workflows/validate.yml) [![Release](https://img.shields.io/github/v/release/spikey1965/ha-radiator-card)](https://github.com/spikey1965/ha-radiator-card/releases/latest)
+[![Validate](https://github.com/spikey1965/ha-radiator-card/actions/workflows/validate.yml/badge.svg)](https://github.com/spikey1965/ha-radiator-card/actions/workflows/validate.yml) [![Release](https://img.shields.io/github/v/release/spikey1965/ha-radiator-card)](https://github.com/spikey1965/ha-radiator-card/releases/latest) [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/bobgreggr)
 
 A Home Assistant dashboard card for smart radiator valves: a dial for every room, a **Today** clock that shows when each radiator heated, a **timer** for every room, **Boost**, **Away** and **turn down while a window is open**. It works with any valve that shows up as a `climate.` entity: Zigbee2MQTT, ZHA, Tado, Netatmo and the rest.
 
