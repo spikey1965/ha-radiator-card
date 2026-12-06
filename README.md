@@ -2,7 +2,7 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5?logo=homeassistantcommunitystore&logoColor=white)](https://hacs.xyz/docs/faq/custom_repositories/) [![Validate](https://github.com/spikey1965/ha-radiator-card/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/spikey1965/ha-radiator-card/actions/workflows/validate.yml) [![Release](https://img.shields.io/github/v/release/spikey1965/ha-radiator-card)](https://github.com/spikey1965/ha-radiator-card/releases/latest) [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/bobgreggr)
 
-A Home Assistant dashboard card for smart radiator valves: a dial for every room, a **Today** clock that shows when each radiator heated, a **timer** for every room, **Boost**, **Away** and **turn down while a window is open**. It works with any valve that shows up as a `climate.` entity: Zigbee2MQTT, ZHA, Tado, Netatmo and the rest.
+A Home Assistant dashboard card for smart radiator valves: a dial for every room, a **Today** clock that shows when each radiator heated, a timer for every room, **Boost**, **Away**, and **Turn down while a window is open**. It works with any valve that shows up as a `climate.` entity, such as Zigbee2MQTT, ZHA, Tado or Netatmo.
 
 📖 [Step-by-step guide and live demo](https://mymediabuild.uk/home-assistant-radiator-card/) · ☕ [Buy me a coffee](https://buymeacoffee.com/bobgreggr)
 
@@ -12,15 +12,15 @@ A Home Assistant dashboard card for smart radiator valves: a dial for every room
 
 ## What it does
 
-- **A dial for every room**: the room temperature, the setting, **+ and −**, and Heat / Auto / Off. A flame shows which radiators are heating right now.
+- **A dial for every room**: the room temperature, the setting, + and − buttons, and Heat / Auto / Off. A flame shows which radiators are heating right now.
 - **Sensor chips** for humidity, battery, child lock (tap to lock or unlock) and an open window. The editor finds them on the valve's device for you.
-- **Today, at a glance**: a 24-hour clock with one ring per radiator. Solid orange is when it really heated (from Home Assistant's history), faded is when the timer wants it warm.
+- **Today** clock: a 24-hour clock with one ring per radiator. Solid orange is when it really heated (from Home Assistant's history), faded is when the timer wants it warm.
 - **A timer for every room**: Morning, Midday and Evening, every day or weekdays + weekends, with a Warm and a Set-back temperature. Copy one room's times to the rest with one press.
-- **Boost** any room for 30 minutes, 1 hour or 2 hours. It goes back by itself.
+- **Boost** any room for 30 minutes, 1 hour or 2 hours, after which it goes back by itself.
 - **Away**: pick when you'll be back and everything drops to frost protection until then.
 - **Turn down while a window is open**: after a minute the radiator drops to frost protection, and goes back when the window shuts.
-- **All off** in the header, a different colour per radiator, and it follows your Home Assistant theme, light or dark.
-- Phones, tablets and wall panels.
+- An **All off** button in the header and a different colour per radiator. The card follows your Home Assistant theme, light or dark.
+- It works on phones, tablets and wall panels.
 
 The timer, Boost, Away and the window turn-down are saved into Home Assistant (a Schedule helper per radiator and one automation), so they keep running with no screen open and survive restarts.
 
@@ -50,7 +50,7 @@ The timer, Boost, Away and the window turn-down are saved into Home Assistant (a
 
 Edit a dashboard, press **Add card** and search for **Radiator Card**. Press **Add all my radiators**: it adds every valve and finds each one's humidity, battery, child lock and window sensors. Rename rooms or change sensors under **More**.
 
-Prefer YAML? This is all it needs:
+In YAML, this is all it needs:
 
 ```yaml
 type: custom:mmb-radiator-card
@@ -95,7 +95,7 @@ A radiator switched **Off** on the card is always left alone. If more than one t
 
 ## Help
 
-The [guide](https://mymediabuild.uk/home-assistant-radiator-card/) has a troubleshooting section and a [live demo](https://mymediabuild.uk/wp-content/uploads/demos/radiator-card/) with pretend radiators. Something not working with your valves? Please [open an issue](https://github.com/spikey1965/ha-radiator-card/issues) with your valve's make and integration.
+The [guide](https://mymediabuild.uk/home-assistant-radiator-card/) has a troubleshooting section and a [live demo](https://mymediabuild.uk/wp-content/uploads/demos/radiator-card/) with pretend radiators. If something doesn't work with your valves, please [open an issue](https://github.com/spikey1965/ha-radiator-card/issues) with your valve's make and integration.
 
 ## Licence
 
