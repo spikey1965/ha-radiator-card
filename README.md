@@ -99,4 +99,4 @@ The [guide](https://mymediabuild.uk/home-assistant-radiator-card/) has a trouble
 
 ## Licence
 
-MIT. Free to use, change and share.
+GPL-3.0-or-later, see [LICENSE](LICENSE). Copyright (C) 2026 My Media Build. Up to and including v1.0.0 it was released under the MIT licence. Free to use, change and share; changed versions you pass on stay open under the same licence.

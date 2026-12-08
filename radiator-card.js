@@ -2,7 +2,7 @@
  * A dial for every radiator valve: room temperature, set temperature, heating flame,
  * modes, boost, child lock, window and battery, plus a "today" timeline of when each one heated.
  * Works with any climate.* entity (Sonoff TRVZB, Tado, Aqara, Netatmo, Eurotronic, ...).
- * MIT licence - https://mymediabuild.uk/
+ * GPL-3.0-or-later licence - https://mymediabuild.uk/
  */
 (() => {
 const VERSION = '1.0.0';
