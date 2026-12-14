@@ -5,7 +5,7 @@
  * GPL-3.0-or-later licence - https://mymediabuild.uk/
  */
 (() => {
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const TAG = 'mmb-radiator-card';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -127,7 +127,11 @@ class RadiatorCard extends HTMLElement {
     if (sig !== this._seen) { this._seen = sig; this._render(); }
     else if (tsig !== this._tsig) this._renderTimerStatus();
     this._tsig = tsig;
-    if ((this._cfg.show_timer || this._cfg.show_away || this._cfg.show_boost) && !this._tmr && !this._tmrBusy) this._tmrLoad();
+    if ((this._cfg.show_timer || this._cfg.show_away || this._cfg.show_boost) && !this._tmr && !this._tmrBusy && Date.now() - (this._tmrFailAt || 0) > 30000) this._tmrLoad();
+    else if (this._tmr && !this._tmrBusy) {   // another screen changed the automation: show its boosts and away here too
+      const lu = h.states[this._tmrAutoEnt()]?.last_updated || '';
+      if (lu !== this._autoLu) { const first = this._autoLu === undefined; this._autoLu = lu; if (!first) this._tmrRefresh(); }
+    }
     if (this._cfg.show_today && Date.now() - this._histAt > 300000) this._loadHistory();
   }
 
@@ -233,7 +237,7 @@ class RadiatorCard extends HTMLElement {
         </svg>
         <span class="mid">
           <span class="now">${cur == null ? '–' : fmt(cur)}<i>°</i></span>
-          <span class="set${pending ? ' pend' : ''}">${off ? 'Off' : (tgt == null ? mode : `Set <b>${fmt(tgt)}°</b>`)}</span>
+          <span class="set${pending ? ' pend' : ''}">${off ? 'Off' : (tgt == null ? esc(mode) : `Set <b>${fmt(tgt)}°</b>`)}</span>
         </span>
         </button>
         <button class="pm minus" data-a="dn" data-e="${esc(r.entity)}" ${off ? 'disabled' : ''} aria-label="Colder">${svg('minus')}</button>
@@ -348,7 +352,8 @@ class RadiatorCard extends HTMLElement {
     const t = { sched: {}, auto: null, ro: !this._hass.user?.is_admin, err: '', draft: {}, sel: this._cfg.radiators[0]?.entity };
     let list = [];
     try { list = await this._hass.callWS({ type: 'schedule/list' }) || []; } catch (e) { t.ro = true; }
-    try { t.auto = await this._hass.callApi('GET', 'config/automation/config/' + this._tmrAutoId()); } catch (e) { t.auto = null; }
+    try { t.auto = await this._fetchAuto(); }
+    catch (e) { this._tmrBusy = false; this._tmrFailAt = Date.now(); this._toast(e.message); return; }   // don't build on a guess: try again in 30 s
     const rooms = t.auto?.variables?.rooms || {};
     for (const r of this._cfg.radiators) {
       const v = r.entity, saved = rooms[v];
@@ -360,11 +365,25 @@ class RadiatorCard extends HTMLElement {
       t.draft[v] = d;
     }
     t.setup = Object.values(rooms).some(x => x.schedule);
-    t.winDraft = t.auto?.variables?.window_setback !== false;
+    t.winDraft = this._winOn(t.auto?.variables);   // off until the user ticks it
     t.dirty = !t.setup;
     this._tmr = t; this._tmrBusy = false;
     this._render(); this._renderTimer();
   }
+  async _fetchAuto() {   // the automation as Home Assistant has it right now. null only when it doesn't exist yet (404)
+    try { return await this._hass.callApi('GET', 'config/automation/config/' + this._tmrAutoId()); }
+    catch (e) {
+      if (e?.status_code === 404) return null;
+      throw new Error('Could not read the radiator automation: ' + (e?.error || e?.message || 'unknown error'));
+    }
+  }
+  async _tmrRefresh() {
+    if (this._refreshing || !this._tmr || this._tmr.saving) return;
+    this._refreshing = true;
+    try { this._tmr.auto = await this._fetchAuto(); this._render(); } catch (e) { /* keep what we have; every write reads it again first */ }
+    this._refreshing = false;
+  }
+  _winOn(v) { return v?.window_setback === true && Object.keys(v.rooms || {}).length > 0; }   // ticked in the Schedule (1.0.0 could switch it on from Boost or Away alone)
   _roomToday(v) {
     const t = this._tmr; if (!t || !t.setup || !t.draft[v]?.use) return [];
     const d = t.draft[v], wd = new Date().getDay();
@@ -481,10 +500,10 @@ class RadiatorCard extends HTMLElement {
         rooms[v] = { use: d.use, warm: d.warm, setback: d.setback, schedule_id: t.sched[v].id, schedule: sid };
       }
       step('Saving the automation…');
-      await this._postAuto({ rooms, window_setback: t.winDraft });
+      await this._postAuto(() => ({ rooms, window_setback: t.winDraft }));
       t.setup = Object.values(rooms).some(x => x.schedule); t.dirty = false; t.err = '';
       step('Setting the radiators…');
-      await this._applyAll();
+      await this._applyAll(Object.keys(rooms).filter(v => rooms[v].use && rooms[v].schedule));   // radiators kept out of the timer are left alone
       this._toast('Schedule saved'); this._tmrOpen = false;
     } catch (e) { t.err = 'Could not save: ' + (e?.message || e?.error || 'unknown error'); }
     t.saving = false; t.step = '';
@@ -497,7 +516,7 @@ class RadiatorCard extends HTMLElement {
      Priority for a radiator that is not Off: window open > away > boost > timer > its temperature from before. */
   _vars() {
     const v = this._tmr?.auto?.variables || {};
-    return { rooms: v.rooms || {}, frost: num(v.frost) ?? 7, away_until: v.away_until || '', boosts: { ...(v.boosts || {}) }, restore: { ...(v.restore || {}) }, window_setback: v.window_setback !== false };
+    return { rooms: v.rooms || {}, frost: num(v.frost) ?? 7, away_until: v.away_until || '', boosts: { ...(v.boosts || {}) }, restore: { ...(v.restore || {}) }, window_setback: this._winOn(v) };
   }
   _awayOn() { const u = this._vars().away_until; return !!u && Date.parse(u) > Date.now(); }
   _awayText() {
@@ -520,8 +539,8 @@ class RadiatorCard extends HTMLElement {
     if (vars.restore[v] != null) return vars.restore[v];
     return null;
   }
-  async _applyAll(only) {
-    const h = this._hass, vars = this._vars();
+  async _applyAll(only, vars = this._vars()) {
+    const h = this._hass;
     for (const r of this._cfg.radiators) {
       const v = r.entity, st = h.states[v]; if (only && !only.includes(v)) continue;
       if (!st || ['off', 'unavailable', 'unknown'].includes(st.state)) continue;
@@ -529,10 +548,14 @@ class RadiatorCard extends HTMLElement {
       if (t != null && num(st.attributes.temperature) !== t) await h.callService('climate', 'set_temperature', { entity_id: v, temperature: t });
     }
   }
-  async _postAuto(change) {
-    const t = this._tmr, h = this._hass, vars = { ...this._vars(), ...change }, now = Date.now();
+  async _postAuto(fn) {   // fn(current variables) -> the change. Returns the variables from before the change
+    const t = this._tmr, h = this._hass, now = Date.now();
+    t.auto = await this._fetchAuto();   // never write back an old copy: another screen may have changed it since
+    const before = this._vars(), vars = { ...before, ...fn(before) };
+    vars.boosts = { ...vars.boosts };
     for (const [v, b] of Object.entries(vars.boosts)) if (Date.parse(b.until) <= now) delete vars.boosts[v];
     if (vars.away_until && Date.parse(vars.away_until) <= now) vars.away_until = '';
+    vars.restore = Object.fromEntries(Object.entries(vars.restore || {}).filter(([v]) => vars.away_until || vars.boosts[v]));   // used once, then dropped
     const valves = this._cfg.radiators.map(r => r.entity);
     const windows = Object.fromEntries(this._cfg.radiators.filter(r => r.window).map(r => [r.entity, r.window]));
     const at = iso => `{{ now() >= as_datetime('${iso}') }}`;
@@ -548,7 +571,7 @@ class RadiatorCard extends HTMLElement {
       triggers, conditions: [],
       actions: [
         { variables: { kind: "{{ trigger.id.split('|')[0] }}", valve: "{{ trigger.id.split('|')[1] }}" } },
-        { if: [{ condition: 'template', value_template: "{{ kind == 'winopen' }}" }], then: [{ action: 'scene.create', data: { scene_id: "{{ 'radiator_card_window_' ~ valve | replace('.', '_') }}", snapshot_entities: ['{{ valve }}'] } }] },
+        { if: [{ condition: 'template', value_template: "{{ kind == 'winopen' and states(valve) not in ['off', 'unavailable', 'unknown'] }}" }], then: [{ action: 'scene.create', data: { scene_id: "{{ 'radiator_card_window_' ~ valve | replace('.', '_') }}", snapshot_entities: ['{{ valve }}'] } }] },
         { repeat: { for_each: "{{ valves if kind == 'awayend' else [valve] }}", sequence: [
           { variables: {
               v: '{{ repeat.item }}',
@@ -563,28 +586,34 @@ class RadiatorCard extends HTMLElement {
           { if: [{ condition: 'template', value_template: "{{ states(v) not in ['off', 'unavailable', 'unknown'] }}" }], then: [
             { if: [{ condition: 'template', value_template: "{{ desired != 'none' }}" }],
               then: [{ action: 'climate.set_temperature', target: { entity_id: '{{ v }}' }, data: { temperature: '{{ desired | float }}' } }],
-              else: [{ if: [{ condition: 'template', value_template: "{{ kind == 'winclose' }}" }], then: [{ action: 'scene.turn_on', target: { entity_id: "{{ 'scene.radiator_card_window_' ~ v | replace('.', '_') }}" }, continue_on_error: true }] }] }] }] } }] };
+              else: [{ if: [{ condition: 'template', value_template: "{{ kind == 'winclose' and ('scene.radiator_card_window_' ~ v | replace('.', '_')) in states.scene | map(attribute='entity_id') | list }}" }], then: [{ action: 'scene.turn_on', target: { entity_id: "{{ 'scene.radiator_card_window_' ~ v | replace('.', '_') }}" }, continue_on_error: true }] }] }] },
+          { if: [{ condition: 'template', value_template: "{{ kind == 'winclose' and ('scene.radiator_card_window_' ~ v | replace('.', '_')) in states.scene | map(attribute='entity_id') | list }}" }],
+            then: [{ action: 'scene.delete', target: { entity_id: "{{ 'scene.radiator_card_window_' ~ v | replace('.', '_') }}" }, continue_on_error: true }] }] } }] };
     await h.callApi('POST', 'config/automation/config/' + this._tmrAutoId(), cfg);
     t.auto = cfg;
+    return before;
   }
-  _restoreFor(vals) {   // remember the temperature of rooms that don't use the timer, to go back to later
-    const vars = this._vars(), out = { ...vars.restore };
-    for (const v of vals) { const r = vars.rooms[v]; const st = this._hass.states[v]; if (!(r?.use && r?.schedule) && st && num(st.attributes.temperature) != null && !this._boostOf(v)) out[v] = num(st.attributes.temperature); }
+  _restoreFor(vals, vars) {   // remember the temperature of rooms that don't use the timer, to go back to later
+    const out = { ...vars.restore }, now = Date.now();
+    for (const v of vals) { const r = vars.rooms[v], st = this._hass.states[v], b = vars.boosts[v]; if (!(r?.use && r?.schedule) && st && num(st.attributes.temperature) != null && !(b && Date.parse(b.until) > now)) out[v] = num(st.attributes.temperature); }
     return out;
   }
   async _boostStart(v, mins) {
     this._boostPick = null;
     try {
       const temp = Math.max(num(this._cfg.boost_temp) || 24, (num(this._hass.states[v]?.attributes.temperature) || 0) + 1);
-      const boosts = { ...this._vars().boosts, [v]: { until: new Date(Date.now() + mins * 60000).toISOString(), temp } };
-      await this._postAuto({ boosts, restore: this._restoreFor([v]) });
+      await this._postAuto(c => ({ boosts: { ...c.boosts, [v]: { until: new Date(Date.now() + mins * 60000).toISOString(), temp } }, restore: this._restoreFor([v], c) }));
       await this._applyAll([v]);
       this._toast(`Boosting to ${fmt(temp)}° for ${mins < 60 ? mins + ' minutes' : mins / 60 + (mins === 60 ? ' hour' : ' hours')}`);
     } catch (e) { this._toast('Could not start the boost: ' + (e?.message || 'unknown error')); }
     this._render();
   }
   async _boostStop(v) {
-    try { const boosts = { ...this._vars().boosts }; delete boosts[v]; await this._postAuto({ boosts }); await this._applyAll([v]); this._toast('Boost stopped'); }
+    try {
+      const before = await this._postAuto(c => { const boosts = { ...c.boosts }; delete boosts[v]; return { boosts }; });
+      await this._applyAll([v], { ...this._vars(), restore: before.restore });   // back to the temperature from before the boost, once
+      this._toast('Boost stopped');
+    }
     catch (e) { this._toast('Could not stop the boost: ' + (e?.message || 'unknown error')); }
     this._render();
   }
@@ -610,14 +639,18 @@ class RadiatorCard extends HTMLElement {
     const f = this._awayDraft, until = new Date(`${f.date}T${f.time || '17:00'}:00`);
     if (!(until > new Date())) { f.err = 'Pick a time in the future'; this._renderAway(); return; }
     try {
-      await this._postAuto({ away_until: until.toISOString(), frost: f.frost, restore: this._restoreFor(this._cfg.radiators.map(r => r.entity)) });
+      await this._postAuto(c => ({ away_until: until.toISOString(), frost: f.frost, restore: this._restoreFor(this._cfg.radiators.map(r => r.entity), c) }));
       await this._applyAll();
       this._awayOpen = false; this._awayDraft = null; this._toast('Away is on');
     } catch (e) { f.err = 'Could not save: ' + (e?.message || 'unknown error'); this._renderAway(); return; }
     this._render();
   }
   async _awayEnd() {
-    try { await this._postAuto({ away_until: '' }); await this._applyAll(); this._toast('Welcome back: radiators are back to normal'); }
+    try {
+      const before = await this._postAuto(() => ({ away_until: '' }));
+      await this._applyAll(null, { ...this._vars(), restore: before.restore });
+      this._toast('Welcome back: radiators are back to normal');
+    }
     catch (e) { this._toast('Could not end away: ' + (e?.message || 'unknown error')); }
     this._render();
   }
