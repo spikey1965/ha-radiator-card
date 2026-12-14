@@ -44,7 +44,7 @@ The timer, Boost, Away and the window turn-down are saved into Home Assistant (a
 ### By hand
 
 1. Download `radiator-card.js` from the [latest release](https://github.com/spikey1965/ha-radiator-card/releases/latest) and copy it into your `config/www/` folder (restart Home Assistant once if you just made that folder).
-2. **Settings → Dashboards → ⋮ → Resources → Add resource**: `/local/radiator-card.js?v=1.0.0`, type **JavaScript module**. Change the `?v=` number when you update.
+2. **Settings → Dashboards → ⋮ → Resources → Add resource**: `/local/radiator-card.js?v=1.0.1`, type **JavaScript module**. Change the `?v=` number when you update.
 
 ## Add it to a dashboard
 
