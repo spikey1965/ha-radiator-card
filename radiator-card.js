@@ -353,7 +353,10 @@ class RadiatorCard extends HTMLElement {
     let list = [];
     try { list = await this._hass.callWS({ type: 'schedule/list' }) || []; } catch (e) { t.ro = true; }
     try { t.auto = await this._fetchAuto(); }
-    catch (e) { this._tmrBusy = false; this._tmrFailAt = Date.now(); this._toast(e.message); return; }   // don't build on a guess: try again in 30 s
+    catch (e) {
+      if (t.ro || e.status === 401 || e.status === 403) { t.auto = null; t.ro = true; }   // not an admin: Home Assistant only shows automations to admins. Read-only, as before
+      else { this._tmrBusy = false; this._tmrFailAt = Date.now(); this._toast(e.message); return; }   // a real error: don't build on a guess, try again in 30 s
+    }
     const rooms = t.auto?.variables?.rooms || {};
     for (const r of this._cfg.radiators) {
       const v = r.entity, saved = rooms[v];
@@ -374,11 +377,11 @@ class RadiatorCard extends HTMLElement {
     try { return await this._hass.callApi('GET', 'config/automation/config/' + this._tmrAutoId()); }
     catch (e) {
       if (e?.status_code === 404) return null;
-      throw new Error('Could not read the radiator automation: ' + (e?.error || e?.message || 'unknown error'));
+      const err = new Error('Could not read the radiator automation: ' + (e?.error || e?.message || 'unknown error')); err.status = e?.status_code; throw err;
     }
   }
   async _tmrRefresh() {
-    if (this._refreshing || !this._tmr || this._tmr.saving) return;
+    if (this._refreshing || !this._tmr || this._tmr.saving || this._tmr.ro) return;
     this._refreshing = true;
     try { this._tmr.auto = await this._fetchAuto(); this._render(); } catch (e) { /* keep what we have; every write reads it again first */ }
     this._refreshing = false;
